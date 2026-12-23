@@ -94,4 +94,14 @@ SELECT COUNT(*) - COUNT(DISTINCT order_id) AS duplicates_removed FROM orders_ste
 -- Q11: raw rows stamped in UTC                         -> 102,224
 SELECT SUM(created_at LIKE '%Z') AS utc_rows FROM orders_raw;
 
--- Q12: experiment (night orders per assigned user). To be added with M4.
+-- Q12: night orders per assigned user -> control 0.6501, free 0.7467 (lift 14.85%)
+SELECT e.experiment_group,
+       COUNT(*) AS users,
+       SUM(COALESCE(o.night_orders, 0)) AS night_orders,
+       ROUND(SUM(COALESCE(o.night_orders, 0)) / COUNT(*), 4) AS night_orders_per_user
+FROM experiment_assignment e
+LEFT JOIN (SELECT customer_id, COUNT(*) AS night_orders
+           FROM orders_margin
+           WHERE is_night
+           GROUP BY customer_id) o ON o.customer_id = e.customer_id
+GROUP BY e.experiment_group;
