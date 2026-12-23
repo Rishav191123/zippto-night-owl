@@ -105,3 +105,32 @@ LEFT JOIN (SELECT customer_id, COUNT(*) AS night_orders
            WHERE is_night
            GROUP BY customer_id) o ON o.customer_id = e.customer_id
 GROUP BY e.experiment_group;
+
+
+-- M4: night margin by experiment group (before store cost) -> control 59.13, free 34.43
+SELECT e.experiment_group,
+       COUNT(*) AS night_orders,
+       ROUND(AVG(m.gmv), 2) AS aov,
+       ROUND(AVG(m.delivery_fee), 2) AS avg_fee,
+       ROUND(AVG(m.margin_before_store), 2) AS margin_per_order,
+       ROUND(SUM(m.margin_before_store), 0) AS total_margin
+FROM orders_margin m
+JOIN experiment_assignment e ON e.customer_id = m.customer_id
+WHERE m.is_night
+GROUP BY e.experiment_group;
+
+-- M4: weekly lift (novelty effect) -> week 1 36.57%, week 8 -0.03%
+SELECT FLOOR(DATEDIFF(DATE(m.created_ist), '2026-09-28') / 7) + 1 AS week_no,
+       COUNT(DISTINCT DATE(m.created_ist)) AS days,
+       ROUND(SUM(e.experiment_group = 'control') / MAX(n.control_users), 4) AS control_per_user,
+       ROUND(SUM(e.experiment_group = 'free_delivery') / MAX(n.free_users), 4) AS free_per_user,
+       ROUND(100 * ((SUM(e.experiment_group = 'free_delivery') / MAX(n.free_users))
+           / (SUM(e.experiment_group = 'control') / MAX(n.control_users)) - 1), 2) AS lift_pct
+FROM orders_margin m
+JOIN experiment_assignment e ON e.customer_id = m.customer_id
+CROSS JOIN (SELECT SUM(experiment_group = 'control') AS control_users,
+                   SUM(experiment_group = 'free_delivery') AS free_users
+            FROM experiment_assignment) n
+WHERE m.is_night
+GROUP BY week_no
+ORDER BY week_no;
