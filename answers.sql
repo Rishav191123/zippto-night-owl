@@ -134,3 +134,56 @@ CROSS JOIN (SELECT SUM(experiment_group = 'control') AS control_users,
 WHERE m.is_night
 GROUP BY week_no
 ORDER BY week_no;
+
+
+
+-- M4: randomisation -> pre-launch orders/user 3.414 vs 3.408, AOV 577.87 vs 575.71
+SELECT e.experiment_group,
+       COUNT(*) AS users,
+       ROUND(AVG(COALESCE(o.orders_before, 0)), 3) AS pre_orders_per_user,
+       ROUND(SUM(o.gmv_before) / SUM(o.orders_before), 2) AS pre_aov
+FROM experiment_assignment e
+LEFT JOIN (SELECT customer_id, COUNT(*) AS orders_before, SUM(gmv) AS gmv_before
+           FROM orders_clean
+           WHERE created_ist < '2026-09-28'
+           GROUP BY customer_id) o ON o.customer_id = e.customer_id
+GROUP BY e.experiment_group;
+
+-- M4: city split -> free delivery share 49.5% to 50.5% in all 4 cities
+SELECT c.city, e.experiment_group, COUNT(*) AS users
+FROM experiment_assignment e
+JOIN customers c ON c.customer_id = e.customer_id
+GROUP BY c.city, e.experiment_group
+ORDER BY c.city, e.experiment_group;
+
+-- M4: conversion (at least 1 night order) -> control 21.18%, free 21.53%
+SELECT e.experiment_group,
+       COUNT(*) AS users,
+       COUNT(o.customer_id) AS converted,
+       ROUND(100 * COUNT(o.customer_id) / COUNT(*), 2) AS conversion_pct
+FROM experiment_assignment e
+LEFT JOIN (SELECT DISTINCT customer_id
+           FROM orders_margin
+           WHERE is_night) o ON o.customer_id = e.customer_id
+GROUP BY e.experiment_group;
+
+-- Fee check: margin before store cost by hour band
+-- 12-4 AM 45.87, 6 AM-8 PM 95.61, 8-10 PM 96.07, 10 PM-12 AM 87.68
+SELECT
+  CASE
+    WHEN HOUR(m.created_ist) < 4  THEN '1) 12-4 AM'
+    WHEN HOUR(m.created_ist) < 6  THEN '2) 4-6 AM'
+    WHEN HOUR(m.created_ist) < 20 THEN '3) 6 AM-8 PM'
+    WHEN HOUR(m.created_ist) < 22 THEN '4) 8-10 PM'
+    ELSE '5) 10 PM-12 AM'
+  END AS hour_band,
+  COUNT(*) AS orders_count,
+  ROUND(AVG(m.gmv), 2) AS aov,
+  ROUND(AVG(m.rider_cost), 2) AS avg_rider_cost,
+  ROUND(AVG(m.margin_before_store), 2) AS margin_all,
+  ROUND(AVG(CASE WHEN e.experiment_group = 'control'
+                 THEN m.margin_before_store END), 2) AS margin_control
+FROM orders_margin m
+LEFT JOIN experiment_assignment e ON e.customer_id = m.customer_id
+GROUP BY hour_band
+ORDER BY hour_band;
