@@ -187,3 +187,27 @@ FROM orders_margin m
 LEFT JOIN experiment_assignment e ON e.customer_id = m.customer_id
 GROUP BY hour_band
 ORDER BY hour_band;
+
+
+
+
+-- M2: margin per order by city x hour band (store cost only on 12-4 AM)
+SELECT m.city,
+  CASE
+    WHEN HOUR(m.created_ist) < 4  THEN '1) 12-4 AM'
+    WHEN HOUR(m.created_ist) < 20 THEN '2) 6 AM-8 PM'
+    WHEN HOUR(m.created_ist) < 22 THEN '3) 8-10 PM'
+    ELSE '4) 10 PM-12 AM'
+  END AS hour_band,
+  COUNT(*) AS orders_count,
+  ROUND(AVG(m.margin_before_store), 2) AS margin_before_store,
+  ROUND((SUM(m.margin_before_store)
+         - CASE WHEN MAX(HOUR(m.created_ist)) < 4
+                THEN MAX(s.night_stores) * 56 * 2300 ELSE 0 END)
+        / COUNT(*), 2) AS margin_after_store
+FROM orders_margin m
+JOIN (SELECT city, COUNT(*) AS night_stores
+      FROM stores WHERE night_enabled = 'True'
+      GROUP BY city) s ON s.city = m.city
+GROUP BY m.city, hour_band
+ORDER BY m.city, hour_band;
