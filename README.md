@@ -12,7 +12,7 @@ Live link: https://datastudio.google.com/reporting/76ce83f0-5719-415e-a06f-7947e
 - Decision: no free delivery rollout; trial fewer night stores in Gurugram and Hyderabad.
 
 ## Report
-[Project report (PDF)](Zippto_Night_Owl_report.pdf)
+[Project report (PDF)](Zippto_Night_Owl_report_final.pdf)
 
 ## Files
 - `clean.py`, `setup.sql`: data cleaning
