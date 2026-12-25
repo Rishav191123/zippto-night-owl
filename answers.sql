@@ -211,3 +211,19 @@ JOIN (SELECT city, COUNT(*) AS night_stores
       GROUP BY city) s ON s.city = m.city
 GROUP BY m.city, hour_band
 ORDER BY m.city, hour_band;
+
+
+-- Bonus: day-order change, night vs other users -> diff -0.053 (95% CI -0.114 to 0.008)
+SELECT IF(n.customer_id IS NULL, 'other users', 'night users') AS user_type,
+       COUNT(*) AS users,
+       AVG(COALESCE(d.chg, 0)) AS avg_change,
+       STDDEV_SAMP(COALESCE(d.chg, 0)) / SQRT(COUNT(*)) AS std_error
+FROM experiment_assignment e
+LEFT JOIN (SELECT DISTINCT customer_id FROM orders_clean
+           WHERE is_night AND created_ist >= '2026-09-28') n
+       ON n.customer_id = e.customer_id
+LEFT JOIN (SELECT customer_id,
+                  SUM(IF(created_ist >= '2026-09-28', 1, -1)) AS chg
+           FROM orders_clean WHERE NOT is_night
+           GROUP BY customer_id) d ON d.customer_id = e.customer_id
+GROUP BY user_type;
